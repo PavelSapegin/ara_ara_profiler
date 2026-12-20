@@ -43,7 +43,8 @@ jobs:
         working-directory: ara_ara_profiler_py
         run: |
           python -m pip install --upgrade pip maturin pytest
-          maturin develop --release
+          maturin build --release --out dist
+          python -m pip install dist/*.whl
       - name: Run standalone Python tests
         working-directory: ara_ara_profiler_py
         run: pytest -v tests/
