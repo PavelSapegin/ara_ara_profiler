@@ -52,7 +52,7 @@
 | **OD** | `ORDER` | Зависимости порядка (с полным выводом типов и дат!) | `ara.od.Order` / `discover_ods(...)` |
 | **AR** | `Apriori` | Частые наборы и ассоциативные правила (`u64` TID-битсеты, ragged CSV) | `ara.ar.Apriori` / `discover_ar(...)` |
 
-Поддерживаются входы: **путь к CSV** (`str`/`Path`), duck-typed **`pandas.DataFrame`** (без жёсткой зависимости от `pandas`), **`dict[str, list]`**, а для Apriori ещё и **`list[list[str]]`** с разной длиной строк!
+Поддерживаются входы: **путь к CSV** (`str`/`Path`), duck-typed **`pandas.DataFrame`**, **`polars.DataFrame` / `LazyFrame`** (без жёстких зависимостей!), **`dict[str, list]`**, а для Apriori ещё и **`list[list[str]]`** с разной длиной строк!
 
 ---
 
