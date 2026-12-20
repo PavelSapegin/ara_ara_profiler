@@ -1,0 +1,24 @@
+[package]
+name = "ara_ara_profiler_core"
+version = "0.1.0"
+edition = "2021"
+description = "100% Safe Rust modular data profiling core inspired by Desbordante (FD, AFD, UCC, IND, AR) — for-fun vibe-coded project"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/PavelSapegin/ara_ara_profiler"
+
+[lib]
+name = "ara_ara_profiler_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ara-ara-profiler"
+path = "src/main.rs"
+
+[dev-dependencies]
+proptest = "1.5"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

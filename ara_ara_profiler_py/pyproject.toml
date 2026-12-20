@@ -1,0 +1,23 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "ara-ara-profiler"
+version = "0.1.0"
+description = "100% Safe Rust data profiling library (FD, AFD, UCC, IND, AR) with Python bindings — for-fun vibe-coded hobby project"
+requires-python = ">=3.9"
+license = { text = "AGPL-3.0-or-later" }
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.urls]
+Repository = "https://github.com/PavelSapegin/ara_ara_profiler"
+
+[tool.maturin]
+python-source = "python"
+module-name = "ara_ara_profiler._ara_ara_profiler"
+features = ["pyo3/extension-module"]

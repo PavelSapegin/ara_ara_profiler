@@ -1,0 +1,20 @@
+[package]
+name = "ara_ara_profiler_py"
+version = "0.1.0"
+edition = "2021"
+description = "Python bindings (PyO3) for ara_ara_profiler_core — for-fun vibe-coded project"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/PavelSapegin/ara_ara_profiler"
+
+[lib]
+name = "_ara_ara_profiler"
+crate-type = ["cdylib"]
+
+[dependencies]
+ara_ara_profiler_core = { path = "../ara_ara_profiler_core" }
+pyo3 = { version = "0.25", features = ["extension-module"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
