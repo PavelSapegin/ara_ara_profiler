@@ -21,6 +21,8 @@
 
 ## ⚠️ Большой дисклеймер (Senpai, read this!)
 
+<p align="center"><img src="assets/chibi_disclaimer.jpg" alt="No warranty chibi mascot" width="520" /></p>
+
 > [!WARNING]
 > **ЭТО ПРОСТО ОГРОМНЫЙ РОФЛ И ФАНОВЫЙ ВАЙБ-КОДИНГ. НОЛЬ ОТВЕТСТВЕННОСТИ.**
 >
@@ -33,6 +35,8 @@
 ---
 
 ## 🎀 Что умеет наша вайфу?
+
+<p align="center"><img src="assets/chibi_algorithms.jpg" alt="Algorithms chibi mascot" width="560" /></p>
 
 Реализовано **13 алгоритмов в 6 семействах** (из ~32 майнеров / 21 семейства в оригинальном `desbordante-core`). Всё под `#![forbid(unsafe_code)]`, **0 `unsafe`**, **0 предупреждений `clippy -D warnings`**, GIL отпускается через `py.allow_threads`.
 
@@ -57,6 +61,8 @@
 ---
 
 ## ⚡ Бенчмарки (без магии и накруток)
+
+<p align="center"><img src="assets/chibi_benchmarks.jpg" alt="Benchmarks chibi mascot" width="560" /></p>
 
 Сравнивали **через Python** (`CSV → Rust → Python-объекты`) против **реальной немодифицированной C++20 сборки** `desbordante-core` (`-O3 -march=native`, `LOAD_MS + EXEC_MS`).
 
@@ -209,6 +215,14 @@ ARA_DESBORDANTE_ROOT=/path/to/sandbox pytest -v ara_ara_profiler_py/tests/
 ```
 
 ---
+
+## 🗺 Roadmap & Issues (как идёт вайб-разработка)
+
+Работа ведётся в ветке **`dev`** через Pull Request'ы и GitHub Issues:
+
+- [#1 — Поддержка `polars.DataFrame` / `LazyFrame`](https://github.com/PavelSapegin/ara_ara_profiler/issues/1) *(готово в `dev`!)*
+- [#2 — Потоковый CSV-ридер для снижения Peak RSS на `Spider`/`HyUCC`/`Apriori`](https://github.com/PavelSapegin/ara_ara_profiler/issues/2)
+- [#3 — Волна 3 алгоритмов (`dfd`, `pyro`, `pyroucc`, `faida`, `afem`, `des`)](https://github.com/PavelSapegin/ara_ara_profiler/issues/3)
 
 ## 📜 Лицензия и респекты
 
