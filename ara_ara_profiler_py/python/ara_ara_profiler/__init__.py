@@ -36,20 +36,35 @@ from ._ara_ara_profiler import (
 TableInput = Union[str, os.PathLike, Any]
 
 
+def _cell_to_str(value: Any) -> str:
+    if value is None or (value != value):
+        return ""
+    return str(value)
+
+
 def _normalize_single_table(
     table: TableInput,
 ) -> Tuple[Optional[str], Optional[Tuple[str, List[str], List[List[str]]]]]:
-    """Accepts a CSV path, a pandas-like DataFrame, or a dict[str, Sequence]."""
+    """Accepts a CSV path, a pandas DataFrame, a polars DataFrame/LazyFrame, or a dict."""
     if isinstance(table, (str, os.PathLike)):
         return os.fspath(table), None
+    # Duck-type polars.LazyFrame without requiring polars as a hard dependency.
+    mod_name = type(table).__module__
+    if mod_name.startswith("polars") and hasattr(table, "collect") and not hasattr(table, "rows"):
+        table = table.collect()
     # Duck-type pandas.DataFrame without requiring pandas as a hard dependency.
     if hasattr(table, "columns") and hasattr(table, "itertuples"):
         headers = [str(c) for c in table.columns]
         rows = [
-            ["" if v is None or (v != v) else str(v) for v in row]
+            [_cell_to_str(v) for v in row]
             for row in table.itertuples(index=False, name=None)
         ]
         return None, ("dataframe", headers, rows)
+    # Duck-type polars.DataFrame without requiring polars as a hard dependency.
+    if hasattr(table, "columns") and hasattr(table, "rows") and callable(table.rows):
+        headers = [str(c) for c in table.columns]
+        rows = [[_cell_to_str(v) for v in row] for row in table.rows()]
+        return None, ("polars", headers, rows)
     if isinstance(table, dict):
         headers = [str(k) for k in table.keys()]
         cols = [list(v) for v in table.values()]
@@ -57,13 +72,13 @@ def _normalize_single_table(
         if any(len(c) != n_rows for c in cols):
             raise ValueError("all columns in dict table must have equal length")
         rows = [
-            ["" if cols[c][r] is None else str(cols[c][r]) for c in range(len(cols))]
+            [_cell_to_str(cols[c][r]) for c in range(len(cols))]
             for r in range(n_rows)
         ]
         return None, ("dict", headers, rows)
     raise TypeError(
         f"unsupported table type {type(table).__name__!r}; "
-        "expected path (str/Path), pandas DataFrame, or dict[str, list]"
+        "expected path (str/Path), pandas DataFrame, polars DataFrame/LazyFrame, or dict[str, list]"
     )
 
 

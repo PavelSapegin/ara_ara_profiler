@@ -17,6 +17,9 @@ classifiers = [
 [project.urls]
 Repository = "https://github.com/PavelSapegin/ara_ara_profiler"
 
+[project.optional-dependencies]
+polars = ["polars>=0.20"]
+
 [tool.maturin]
 python-source = "python"
 module-name = "ara_ara_profiler._ara_ara_profiler"

@@ -251,3 +251,54 @@ def test_mind_cfd_order_standalone(tmp_path: Path):
     ord_alg = ara.od.Order()
     ord_alg.load_data(od_csv)
     assert len(ord_alg.execute()) == len(ods)
+
+
+def test_polars_duck_typing():
+    # Minimal polars.DataFrame duck type (no polars dependency required)
+    class FakePolarsDF:
+        columns = ["id", "dept", "city"]
+
+        def rows(self):
+            return [
+                (1, "eng", "berlin"),
+                (2, "eng", "berlin"),
+                (3, "ops", None),
+                (4, "hr", float("nan")),
+            ]
+
+    df = FakePolarsDF()
+    fds = ara.discover_fds(df, algo="tane")
+    assert any(f.lhs_names == ["dept"] and f.rhs_name == "city" for f in fds)
+    assert [u.columns for u in ara.discover_uccs(df)] == [["id"]]
+    assert len(ara.discover_cfds(df, min_support=2)) >= 1
+    assert isinstance(ara.discover_ods(df), list)
+
+    # Minimal polars.LazyFrame duck type (module name starts with "polars")
+    class FakeLazy:
+        __module__ = "polars.lazyframe.frame"
+
+        def collect(self):
+            return df
+
+    assert [u.indices for u in ara.discover_uccs(FakeLazy())] == [[0]]
+
+    # Multi-table IND with fake Polars DataFrames
+    class FakePolarsRight:
+        columns = ["uid"]
+
+        def rows(self):
+            return [(1,), (2,), (3,), (4,)]
+
+    nary = ara.discover_nary_inds([df, FakePolarsRight()], max_arity=1)
+    assert any(i.lhs_columns == [0] and i.rhs_columns == [0] for i in nary)
+
+
+def test_real_polars_if_installed():
+    pl = pytest.importorskip("polars")
+    df = pl.DataFrame(
+        {"id": [1, 2, 3], "dept": ["eng", "eng", "ops"], "city": ["berlin", "berlin", "munich"]}
+    )
+    assert [u.columns for u in ara.discover_uccs(df)] == [["id"]]
+    assert [u.columns for u in ara.discover_uccs(df.lazy())] == [["id"]]
+    fds = ara.discover_fds(df, algo="hyfd")
+    assert any(f.lhs_names == ["dept"] and f.rhs_name == "city" for f in fds)
