@@ -1,8 +1,13 @@
 //! Functional Dependency (FD / AFD) discovery algorithms.
 
 pub mod afd_metrics;
+pub mod depminer;
+pub mod fastfds;
 pub mod fd_mine;
 pub mod fdep;
+pub mod fun;
+pub mod hyfd;
+pub mod hyfd_tree;
 pub mod tane;
 
 use std::fmt;
@@ -10,8 +15,12 @@ use std::fmt::Write;
 
 use crate::model::bitset::ColSet;
 
+pub use depminer::DepMinerEngine;
+pub use fastfds::FastFdsEngine;
 pub use fd_mine::FdMineEngine;
 pub use fdep::FdepEngine;
+pub use fun::{FunConfig, FunEngine};
+pub use hyfd::{HyFdConfig, HyFdEngine};
 pub use tane::{TaneConfig, TaneEngine};
 
 /// Approximate FD error measures supported by Desbordante's TANE engine.

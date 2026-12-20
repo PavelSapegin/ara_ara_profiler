@@ -182,3 +182,72 @@ def test_upstream_hyucc_large_parity():
         subprocess.run([str(CPP), str(path), "hyucc", "--dump-json", tmp.name], check=True)
         cpp_set = {tuple(x) for x in json.load(open(tmp.name, encoding="utf-8"))["items"]}
     assert {tuple(u.indices) for u in uccs} == cpp_set
+
+
+def test_all_new_fd_algos_agree_standalone(tmp_path: Path):
+    csv_path = tmp_path / "emp.csv"
+    csv_path.write_text(
+        "id,dept,city,bonus\n"
+        "1,eng,berlin,100\n"
+        "2,eng,berlin,100\n"
+        "3,ops,munich,200\n"
+        "4,ops,munich,250\n"
+        "5,hr,berlin,100\n",
+        encoding="utf-8",
+    )
+    ref = {(tuple(f.lhs), f.rhs) for f in ara.discover_fds(csv_path, algo="tane")}
+    for algo_name in ("depminer", "fastfds", "fun", "hyfd"):
+        got = {(tuple(f.lhs), f.rhs) for f in ara.discover_fds(csv_path, algo=algo_name)}
+        assert got == ref, f"{algo_name} mismatch: {got} != {ref}"
+    for cls in (ara.fd.DepMiner, ara.fd.FastFDs, ara.fd.FUN, ara.fd.HyFD):
+        inst = cls()
+        inst.load_data(csv_path)
+        assert {(tuple(f.lhs), f.rhs) for f in inst.execute()} == ref
+
+
+def test_mind_cfd_order_standalone(tmp_path: Path):
+    # MIND n-ary IND
+    t1 = {"a": [1, 2], "b": [10, 20], "c": [100, 200]}
+    t2 = {"x": [1, 2, 3], "y": [10, 20, 30], "z": [100, 200, 300]}
+    nary = ara.discover_nary_inds([t1, t2], max_arity=3)
+    assert any("(0, [0, 1, 2]) -> (1, [0, 1, 2])" == i.text for i in nary)
+    assert isinstance(nary[0].to_dict(), dict)
+    mind = ara.ind.Mind()
+    mind.load_data([t1, t2])
+    assert len(mind.execute(max_arity=2)) > 0
+
+    # CFDMiner
+    cfd_csv = tmp_path / "cfd.csv"
+    cfd_csv.write_text(
+        "outlook,wind,play\n"
+        "sunny,weak,no\n"
+        "sunny,strong,no\n"
+        "overcast,weak,yes\n"
+        "overcast,strong,yes\n"
+        "rain,weak,yes\n"
+        "rain,strong,no\n",
+        encoding="utf-8",
+    )
+    cfds = ara.discover_cfds(cfd_csv, min_support=2, max_lhs=2)
+    assert any(c.text == "{(0, overcast)} -> (2, yes)" for c in cfds)
+    assert isinstance(cfds[0].to_dict(), dict)
+    miner = ara.cfd.CFDMiner()
+    miner.load_data(cfd_csv)
+    assert len(miner.execute(min_support=2, max_lhs=2)) == len(cfds)
+
+    # ORDER
+    od_csv = tmp_path / "od.csv"
+    od_csv.write_text(
+        "a,b,c\n"
+        "1,10,x\n"
+        "2,20,x\n"
+        "3,30,y\n"
+        "4,40,y\n",
+        encoding="utf-8",
+    )
+    ods = ara.discover_ods(od_csv)
+    assert any(o.lhs == [0] and o.rhs == [1] for o in ods)
+    assert isinstance(ods[0].to_dict(), dict)
+    ord_alg = ara.od.Order()
+    ord_alg.load_data(od_csv)
+    assert len(ord_alg.execute()) == len(ods)

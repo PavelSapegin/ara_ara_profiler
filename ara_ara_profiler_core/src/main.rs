@@ -14,7 +14,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <csv_path>[,<csv2>...] <tane|fd_mine|fdep|hyucc|spider|apriori> [--sep C] [--no-header] [--error E] [--measure M] [--max-lhs K] [--minsup S] [--minconf C] [--first-col-tid] [--not-equal-nulls] [--runs R] [--dump-json PATH]",
+            "Usage: {} <csv_path>[,<csv2>...] <tane|fd_mine|fdep|depminer|fastfds|fun|hyfd|hyucc|spider|mind|apriori|cfd_miner|order> [--sep C] [--no-header] [--error E] [--measure M] [--max-lhs K] [--max-arity K] [--minsup S] [--minconf C] [--first-col-tid] [--not-equal-nulls] [--runs R] [--dump-json PATH]",
             args[0]
         );
         std::process::exit(1);
@@ -27,6 +27,7 @@ fn main() {
     let mut measure = AfdErrorMeasure::G1;
     let mut max_lhs = usize::MAX;
     let mut equal_nulls = true;
+    let mut max_arity: Option<usize> = None;
     let mut minsup = 0.1f64;
     let mut minconf = 0.5f64;
     let mut first_col_tid = false;
@@ -63,6 +64,10 @@ fn main() {
                 i += 1;
                 max_lhs = args[i].parse().expect("valid --max-lhs");
             }
+            "--max-arity" => {
+                i += 1;
+                max_arity = Some(args[i].parse().expect("valid --max-arity"));
+            }
             "--runs" => {
                 i += 1;
                 runs = args[i].parse().expect("valid --runs");
@@ -80,7 +85,7 @@ fn main() {
     }
 
     match algo {
-        "tane" | "fd_mine" | "fdep" => run_fd(
+        "tane" | "fd_mine" | "fdep" | "depminer" | "fastfds" | "fun" | "hyfd" => run_fd(
             Path::new(paths_arg),
             algo,
             &csv_cfg,
@@ -100,6 +105,26 @@ fn main() {
             dump_json.as_deref(),
         ),
         "hyucc" => run_hyucc(Path::new(paths_arg), &csv_cfg, runs, dump_json.as_deref()),
+        "mind" => {
+            let paths: Vec<&Path> = paths_arg.split(',').map(Path::new).collect();
+            run_mind(
+                &paths,
+                &csv_cfg,
+                equal_nulls,
+                max_arity,
+                runs,
+                dump_json.as_deref(),
+            );
+        }
+        "cfd_miner" => run_cfd_miner(
+            Path::new(paths_arg),
+            &csv_cfg,
+            minsup.max(1.0) as usize,
+            max_lhs,
+            runs,
+            dump_json.as_deref(),
+        ),
+        "order" => run_order(Path::new(paths_arg), &csv_cfg, runs, dump_json.as_deref()),
         "spider" => {
             let paths: Vec<&Path> = paths_arg.split(',').map(Path::new).collect();
             run_spider(
@@ -150,20 +175,48 @@ fn run_fd(
         } else {
             let rel = Relation::from_csv_file(csv_path, csv_cfg).expect("load CSV");
             let t1 = Instant::now();
-            let afds = if algo == "tane" {
-                let cfg = TaneConfig {
-                    max_error: error_limit,
-                    max_ucc_error: error_limit,
-                    measure,
-                    max_lhs,
-                };
-                TaneEngine::discover_afd(&rel, &cfg).expect("tane")
-            } else {
-                FdMineEngine::discover(&rel)
+            let afds = match algo {
+                "tane" => {
+                    let cfg = TaneConfig {
+                        max_error: error_limit,
+                        max_ucc_error: error_limit,
+                        measure,
+                        max_lhs,
+                    };
+                    TaneEngine::discover_afd(&rel, &cfg).expect("tane")
+                }
+                "fd_mine" => FdMineEngine::discover(&rel)
                     .expect("fd_mine")
                     .into_iter()
                     .map(|f| Afd::new(f.lhs, f.rhs, 0.0))
-                    .collect()
+                    .collect(),
+                "depminer" => DepMinerEngine::discover(&rel)
+                    .expect("depminer")
+                    .into_iter()
+                    .map(|f| Afd::new(f.lhs, f.rhs, 0.0))
+                    .collect(),
+                "fastfds" => FastFdsEngine::discover(&rel)
+                    .expect("fastfds")
+                    .into_iter()
+                    .map(|f| Afd::new(f.lhs, f.rhs, 0.0))
+                    .collect(),
+                "fun" => FunEngine::discover_with_config(&rel, &FunConfig { max_lhs })
+                    .expect("fun")
+                    .into_iter()
+                    .map(|f| Afd::new(f.lhs, f.rhs, 0.0))
+                    .collect(),
+                "hyfd" => {
+                    let cfg = HyFdConfig {
+                        max_lhs: (max_lhs != usize::MAX).then_some(max_lhs),
+                        ..HyFdConfig::default()
+                    };
+                    HyFdEngine::discover(&rel, &cfg)
+                        .expect("hyfd")
+                        .into_iter()
+                        .map(|f| Afd::new(f.lhs, f.rhs, 0.0))
+                        .collect()
+                }
+                other => unreachable!("unexpected fd algo: {other}"),
             };
             let t2 = Instant::now();
             load_t.push((t1 - t0).as_secs_f64() * 1000.0);
@@ -414,4 +467,165 @@ fn read_peak_rss_mb() -> f64 {
                 .map(|kb| kb / 1024.0)
         })
         .unwrap_or(0.0)
+}
+
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn run_mind(
+    paths: &[&Path],
+    csv_cfg: &CsvConfig,
+    equal_nulls: bool,
+    max_arity: Option<usize>,
+    runs: usize,
+    dump_json: Option<&str>,
+) {
+    let mut load_t = Vec::with_capacity(runs);
+    let mut exec_t = Vec::with_capacity(runs);
+    let mut last_items = Vec::new();
+    let cfg = MindConfig {
+        equal_nulls,
+        max_arity,
+    };
+    for r in 0..runs {
+        let t0 = Instant::now();
+        let datasets: Vec<CsvData> = paths
+            .iter()
+            .map(|p| read_csv_file(p, csv_cfg).expect("load CSV"))
+            .collect();
+        let t1 = Instant::now();
+        let inds = MindEngine::discover(&datasets, &cfg).expect("mind");
+        let t2 = Instant::now();
+        load_t.push((t1 - t0).as_secs_f64() * 1000.0);
+        exec_t.push((t2 - t1).as_secs_f64() * 1000.0);
+        if r + 1 == runs {
+            last_items = inds.iter().map(ToString::to_string).collect();
+            last_items.sort();
+        }
+    }
+    let (lm, em) = (median(&mut load_t), median(&mut exec_t));
+    println!(
+        "ALGO=mind LOAD_MS={lm:.3} EXEC_MS={em:.3} TOTAL_MS={:.3} PEAK_RSS_MB={:.3} COUNT={}",
+        lm + em,
+        read_peak_rss_mb(),
+        last_items.len()
+    );
+    if let Some(path) = dump_json {
+        let mut w = BufWriter::new(File::create(path).expect("create json"));
+        let items: Vec<String> = last_items
+            .iter()
+            .map(|s| format!("\"{}\"", json_escape(s)))
+            .collect();
+        writeln!(
+            w,
+            "{{\"algo\": \"mind\", \"count\": {}, \"items\": [{}]}}",
+            last_items.len(),
+            items.join(", ")
+        )
+        .unwrap();
+    }
+}
+
+fn run_cfd_miner(
+    csv_path: &Path,
+    csv_cfg: &CsvConfig,
+    min_support: usize,
+    max_lhs: usize,
+    runs: usize,
+    dump_json: Option<&str>,
+) {
+    let mut load_t = Vec::with_capacity(runs);
+    let mut exec_t = Vec::with_capacity(runs);
+    let mut last_items = Vec::new();
+    let cfg = CfdMinerConfig {
+        min_support,
+        max_lhs,
+    };
+    for r in 0..runs {
+        let t0 = Instant::now();
+        let csv = read_csv_file(csv_path, csv_cfg).expect("load CSV");
+        let t1 = Instant::now();
+        let cfds = CfdMinerEngine::discover(&csv, &cfg).expect("cfd_miner");
+        let t2 = Instant::now();
+        load_t.push((t1 - t0).as_secs_f64() * 1000.0);
+        exec_t.push((t2 - t1).as_secs_f64() * 1000.0);
+        if r + 1 == runs {
+            last_items = cfds.iter().map(ToString::to_string).collect();
+            last_items.sort();
+        }
+    }
+    let (lm, em) = (median(&mut load_t), median(&mut exec_t));
+    println!(
+        "ALGO=cfd_miner LOAD_MS={lm:.3} EXEC_MS={em:.3} TOTAL_MS={:.3} PEAK_RSS_MB={:.3} COUNT={}",
+        lm + em,
+        read_peak_rss_mb(),
+        last_items.len()
+    );
+    if let Some(path) = dump_json {
+        let mut w = BufWriter::new(File::create(path).expect("create json"));
+        let items: Vec<String> = last_items
+            .iter()
+            .map(|s| format!("\"{}\"", json_escape(s)))
+            .collect();
+        writeln!(
+            w,
+            "{{\"algo\": \"cfd_miner\", \"count\": {}, \"items\": [{}]}}",
+            last_items.len(),
+            items.join(", ")
+        )
+        .unwrap();
+    }
+}
+
+fn run_order(csv_path: &Path, csv_cfg: &CsvConfig, runs: usize, dump_json: Option<&str>) {
+    let mut load_t = Vec::with_capacity(runs);
+    let mut exec_t = Vec::with_capacity(runs);
+    let mut last_items = Vec::new();
+    let cfg = OrderConfig::default();
+    for r in 0..runs {
+        let t0 = Instant::now();
+        let csv = read_csv_file(csv_path, csv_cfg).expect("load CSV");
+        let t1 = Instant::now();
+        let ods = OrderEngine::discover(&csv, &cfg).expect("order");
+        let t2 = Instant::now();
+        load_t.push((t1 - t0).as_secs_f64() * 1000.0);
+        exec_t.push((t2 - t1).as_secs_f64() * 1000.0);
+        if r + 1 == runs {
+            last_items = ods.iter().map(ToString::to_string).collect();
+            last_items.sort();
+        }
+    }
+    let (lm, em) = (median(&mut load_t), median(&mut exec_t));
+    println!(
+        "ALGO=order LOAD_MS={lm:.3} EXEC_MS={em:.3} TOTAL_MS={:.3} PEAK_RSS_MB={:.3} COUNT={}",
+        lm + em,
+        read_peak_rss_mb(),
+        last_items.len()
+    );
+    if let Some(path) = dump_json {
+        let mut w = BufWriter::new(File::create(path).expect("create json"));
+        let items: Vec<String> = last_items
+            .iter()
+            .map(|s| format!("\"{}\"", json_escape(s)))
+            .collect();
+        writeln!(
+            w,
+            "{{\"algo\": \"order\", \"count\": {}, \"items\": [{}]}}",
+            last_items.len(),
+            items.join(", ")
+        )
+        .unwrap();
+    }
 }

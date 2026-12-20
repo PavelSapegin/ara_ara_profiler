@@ -35,10 +35,15 @@ pub mod prelude {
     pub use crate::algorithms::ar::{
         apriori::AprioriOutput, AprioriConfig, AprioriEngine, AssociationRule, FrequentItemset,
     };
+    pub use crate::algorithms::cfd::{Cfd, CfdMinerConfig, CfdMinerEngine};
     pub use crate::algorithms::fd::{
-        fletcher16_json, Afd, AfdErrorMeasure, Fd, FdMineEngine, FdepEngine, TaneConfig, TaneEngine,
+        fletcher16_json, Afd, AfdErrorMeasure, DepMinerEngine, FastFdsEngine, Fd, FdMineEngine,
+        FdepEngine, FunConfig, FunEngine, HyFdConfig, HyFdEngine, TaneConfig, TaneEngine,
     };
-    pub use crate::algorithms::ind::{ColumnRef, Ind, IndConfig, SpiderEngine};
+    pub use crate::algorithms::ind::{
+        ColumnRef, Ind, IndConfig, MindConfig, MindEngine, NaryInd, SpiderEngine,
+    };
+    pub use crate::algorithms::od::{OrderConfig, OrderDependency, OrderEngine};
     pub use crate::algorithms::ucc::{ucc_signature, HyUccEngine, Ucc};
     pub use crate::error::{DesbordanteError, Result};
     pub use crate::io::csv::{read_csv_file, read_csv_str, CsvConfig, CsvData};

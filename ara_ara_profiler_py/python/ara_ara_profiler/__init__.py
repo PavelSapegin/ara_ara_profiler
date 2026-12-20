@@ -9,16 +9,25 @@ from typing import Any, List, Optional, Sequence, Tuple, Union
 from ._ara_ara_profiler import (
     AprioriResult,
     AssociationRule,
+    Cfd,
     Fd,
     FrequentItemset,
     Ind,
+    NaryInd,
+    OrderDependency,
     Ucc,
     discover_ar_file as _discover_ar_file,
     discover_ar_rows as _discover_ar_rows,
+    discover_cfds_file as _discover_cfds_file,
+    discover_cfds_rows as _discover_cfds_rows,
     discover_fds_file as _discover_fds_file,
     discover_fds_rows as _discover_fds_rows,
     discover_inds_files as _discover_inds_files,
     discover_inds_rows as _discover_inds_rows,
+    discover_nary_inds_files as _discover_nary_inds_files,
+    discover_nary_inds_rows as _discover_nary_inds_rows,
+    discover_ods_file as _discover_ods_file,
+    discover_ods_rows as _discover_ods_rows,
     discover_uccs_file as _discover_uccs_file,
     discover_uccs_rows as _discover_uccs_rows,
     fletcher16,
@@ -356,10 +365,244 @@ class Apriori:
         return list(self._result.rules) if self._result else []
 
 
+def discover_nary_inds(
+    tables: Sequence[TableInput],
+    *,
+    equal_nulls: bool = True,
+    max_arity: Optional[int] = None,
+    sep: str = ",",
+    has_header: bool = True,
+) -> List[NaryInd]:
+    """Discover exact n-ary inclusion dependencies using MIND."""
+    if not tables:
+        raise ValueError("tables must not be empty")
+    normalized = [_normalize_single_table(t) for t in tables]
+    if all(p is not None for p, _ in normalized):
+        paths = [p for p, _ in normalized if p is not None]
+        return _discover_nary_inds_files(paths, equal_nulls, max_arity, sep, has_header)
+    mem_tables: List[Tuple[str, List[str], List[List[str]]]] = []
+    for idx, (_, mem) in enumerate(normalized):
+        if mem is not None:
+            name, headers, rows = mem
+            mem_tables.append((f"{name}_{idx}", headers, rows))
+        else:
+            raise TypeError(
+                "cannot mix CSV paths and in-memory tables in a single discover_nary_inds call"
+            )
+    return _discover_nary_inds_rows(mem_tables, equal_nulls, max_arity)
+
+
+def discover_cfds(
+    table: TableInput,
+    *,
+    min_support: int = 1,
+    max_lhs: Optional[int] = None,
+    sep: str = ",",
+    has_header: bool = True,
+) -> List[Cfd]:
+    """Discover exact constant Conditional Functional Dependencies using CFDMiner."""
+    path, mem = _normalize_single_table(table)
+    if path is not None:
+        return _discover_cfds_file(path, min_support, max_lhs, sep, has_header)
+    name, headers, rows = mem  # type: ignore[misc]
+    return _discover_cfds_rows(headers, rows, min_support, max_lhs, name)
+
+
+def discover_ods(
+    table: TableInput,
+    *,
+    max_lhs: Optional[int] = None,
+    max_level: Optional[int] = None,
+    sep: str = ",",
+    has_header: bool = True,
+) -> List[OrderDependency]:
+    """Discover minimal Order Dependencies using ORDER."""
+    path, mem = _normalize_single_table(table)
+    if path is not None:
+        return _discover_ods_file(path, max_lhs, max_level, sep, has_header)
+    name, headers, rows = mem  # type: ignore[misc]
+    return _discover_ods_rows(headers, rows, max_lhs, max_level, name)
+
+
+class DepMiner(_BaseFdAlgo):
+    """Desbordante-style wrapper for Dep-Miner."""
+
+    _algo = "depminer"
+
+    def execute(self) -> List[Fd]:
+        if self._table is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._fds = discover_fds(
+            self._table, algo="depminer", sep=self._sep, has_header=self._has_header
+        )
+        return list(self._fds)
+
+
+class FastFDs(_BaseFdAlgo):
+    """Desbordante-style wrapper for FastFDs."""
+
+    _algo = "fastfds"
+
+    def execute(self) -> List[Fd]:
+        if self._table is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._fds = discover_fds(
+            self._table, algo="fastfds", sep=self._sep, has_header=self._has_header
+        )
+        return list(self._fds)
+
+
+class FUN(_BaseFdAlgo):
+    """Desbordante-style wrapper for FUN."""
+
+    _algo = "fun"
+
+    def execute(self, *, max_lhs: Optional[int] = None) -> List[Fd]:
+        if self._table is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._fds = discover_fds(
+            self._table,
+            algo="fun",
+            max_lhs=max_lhs,
+            sep=self._sep,
+            has_header=self._has_header,
+        )
+        return list(self._fds)
+
+
+class HyFD(_BaseFdAlgo):
+    """Desbordante-style wrapper for HyFD."""
+
+    _algo = "hyfd"
+
+    def execute(self, *, max_lhs: Optional[int] = None) -> List[Fd]:
+        if self._table is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._fds = discover_fds(
+            self._table,
+            algo="hyfd",
+            max_lhs=max_lhs,
+            sep=self._sep,
+            has_header=self._has_header,
+        )
+        return list(self._fds)
+
+
+class Mind:
+    """Desbordante-style wrapper for MIND (exact n-ary IND discovery)."""
+
+    def __init__(self) -> None:
+        self._tables: Optional[Sequence[TableInput]] = None
+        self._equal_nulls: bool = True
+        self._sep: str = ","
+        self._has_header: bool = True
+        self._inds: List[NaryInd] = []
+
+    def load_data(
+        self,
+        tables: Sequence[TableInput],
+        *,
+        equal_nulls: bool = True,
+        sep: str = ",",
+        has_header: bool = True,
+    ) -> None:
+        self._tables = tables
+        self._equal_nulls = equal_nulls
+        self._sep = sep
+        self._has_header = has_header
+
+    def execute(self, *, max_arity: Optional[int] = None) -> List[NaryInd]:
+        if self._tables is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._inds = discover_nary_inds(
+            self._tables,
+            equal_nulls=self._equal_nulls,
+            max_arity=max_arity,
+            sep=self._sep,
+            has_header=self._has_header,
+        )
+        return list(self._inds)
+
+    def get_inds(self) -> List[NaryInd]:
+        return list(self._inds)
+
+
+class CFDMiner:
+    """Desbordante-style wrapper for CFDMiner."""
+
+    def __init__(self) -> None:
+        self._table: Optional[TableInput] = None
+        self._sep: str = ","
+        self._has_header: bool = True
+        self._cfds: List[Cfd] = []
+
+    def load_data(
+        self, table: TableInput, *, sep: str = ",", has_header: bool = True
+    ) -> None:
+        self._table = table
+        self._sep = sep
+        self._has_header = has_header
+
+    def execute(
+        self, *, min_support: int = 1, max_lhs: Optional[int] = None
+    ) -> List[Cfd]:
+        if self._table is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._cfds = discover_cfds(
+            self._table,
+            min_support=min_support,
+            max_lhs=max_lhs,
+            sep=self._sep,
+            has_header=self._has_header,
+        )
+        return list(self._cfds)
+
+    def get_cfds(self) -> List[Cfd]:
+        return list(self._cfds)
+
+
+class Order:
+    """Desbordante-style wrapper for ORDER."""
+
+    def __init__(self) -> None:
+        self._table: Optional[TableInput] = None
+        self._sep: str = ","
+        self._has_header: bool = True
+        self._ods: List[OrderDependency] = []
+
+    def load_data(
+        self, table: TableInput, *, sep: str = ",", has_header: bool = True
+    ) -> None:
+        self._table = table
+        self._sep = sep
+        self._has_header = has_header
+
+    def execute(
+        self, *, max_lhs: Optional[int] = None, max_level: Optional[int] = None
+    ) -> List[OrderDependency]:
+        if self._table is None:
+            raise RuntimeError("call load_data() before execute()")
+        self._ods = discover_ods(
+            self._table,
+            max_lhs=max_lhs,
+            max_level=max_level,
+            sep=self._sep,
+            has_header=self._has_header,
+        )
+        return list(self._ods)
+
+    def get_ods(self) -> List[OrderDependency]:
+        return list(self._ods)
+
+
 class _FdNamespace:
     Tane = Tane
     FdMine = FdMine
     FDep = FDep
+    DepMiner = DepMiner
+    FastFDs = FastFDs
+    FUN = FUN
+    HyFD = HyFD
 
 
 class _UccNamespace:
@@ -368,37 +611,63 @@ class _UccNamespace:
 
 class _IndNamespace:
     Spider = Spider
+    Mind = Mind
 
 
 class _ArNamespace:
     Apriori = Apriori
 
 
+class _CfdNamespace:
+    CFDMiner = CFDMiner
+
+
+class _OdNamespace:
+    Order = Order
+
+
 fd = _FdNamespace()
 ucc = _UccNamespace()
 ind = _IndNamespace()
 ar = _ArNamespace()
+cfd = _CfdNamespace()
+od = _OdNamespace()
 
 __all__ = [
     "Apriori",
     "AprioriResult",
     "AssociationRule",
+    "CFDMiner",
+    "Cfd",
+    "DepMiner",
     "FDep",
+    "FUN",
+    "FastFDs",
     "Fd",
     "FdMine",
     "FrequentItemset",
+    "HyFD",
     "HyUCC",
     "Ind",
+    "Mind",
+    "NaryInd",
+    "Order",
+    "OrderDependency",
     "Spider",
     "Tane",
     "Ucc",
     "ar",
+    "cfd",
     "discover_ar",
+    "discover_cfds",
     "discover_fds",
     "discover_inds",
+    "discover_nary_inds",
+    "discover_ods",
     "discover_uccs",
     "fd",
     "fletcher16",
     "ind",
+    "od",
     "ucc",
 ]

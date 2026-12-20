@@ -129,3 +129,99 @@ class ind:
 
 class ar:
     Apriori = Apriori
+
+class NaryInd:
+    lhs_tables: List[int]
+    lhs_columns: List[int]
+    rhs_tables: List[int]
+    rhs_columns: List[int]
+    lhs_names: List[str]
+    rhs_names: List[str]
+    text: str
+    def to_dict(self) -> Dict[str, Any]: ...
+
+class Cfd:
+    lhs_columns: List[int]
+    lhs_patterns: List[Optional[str]]
+    rhs_column: int
+    rhs_pattern: Optional[str]
+    support: int
+    confidence: float
+    text: str
+    def to_dict(self) -> Dict[str, Any]: ...
+
+class OrderDependency:
+    lhs: List[int]
+    rhs: List[int]
+    lhs_names: List[str]
+    rhs_names: List[str]
+    text: str
+    def to_dict(self) -> Dict[str, Any]: ...
+
+def discover_nary_inds(
+    tables: Sequence[TableInput],
+    *,
+    equal_nulls: bool = True,
+    max_arity: Optional[int] = None,
+    sep: str = ",",
+    has_header: bool = True,
+) -> List[NaryInd]: ...
+
+def discover_cfds(
+    table: TableInput,
+    *,
+    min_support: int = 1,
+    max_lhs: Optional[int] = None,
+    sep: str = ",",
+    has_header: bool = True,
+) -> List[Cfd]: ...
+
+def discover_ods(
+    table: TableInput,
+    *,
+    max_lhs: Optional[int] = None,
+    max_level: Optional[int] = None,
+    sep: str = ",",
+    has_header: bool = True,
+) -> List[OrderDependency]: ...
+
+class DepMiner:
+    def load_data(self, table: TableInput, *, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self) -> List[Fd]: ...
+    def get_fds(self) -> List[Fd]: ...
+
+class FastFDs:
+    def load_data(self, table: TableInput, *, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self) -> List[Fd]: ...
+    def get_fds(self) -> List[Fd]: ...
+
+class FUN:
+    def load_data(self, table: TableInput, *, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self, *, max_lhs: Optional[int] = None) -> List[Fd]: ...
+    def get_fds(self) -> List[Fd]: ...
+
+class HyFD:
+    def load_data(self, table: TableInput, *, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self, *, max_lhs: Optional[int] = None) -> List[Fd]: ...
+    def get_fds(self) -> List[Fd]: ...
+
+class Mind:
+    def load_data(self, tables: Sequence[TableInput], *, equal_nulls: bool = True, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self, *, max_arity: Optional[int] = None) -> List[NaryInd]: ...
+    def get_inds(self) -> List[NaryInd]: ...
+
+class CFDMiner:
+    def load_data(self, table: TableInput, *, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self, *, min_support: int = 1, max_lhs: Optional[int] = None) -> List[Cfd]: ...
+    def get_cfds(self) -> List[Cfd]: ...
+
+class Order:
+    def load_data(self, table: TableInput, *, sep: str = ",", has_header: bool = True) -> None: ...
+    def execute(self, *, max_lhs: Optional[int] = None, max_level: Optional[int] = None) -> List[OrderDependency]: ...
+    def get_ods(self) -> List[OrderDependency]: ...
+
+class cfd:
+    CFDMiner = CFDMiner
+
+class od:
+    Order = Order

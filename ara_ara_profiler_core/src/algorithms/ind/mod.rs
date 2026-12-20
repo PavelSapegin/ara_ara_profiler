@@ -1,9 +1,11 @@
 //! Inclusion Dependency (IND) discovery algorithms.
 
+pub mod mind;
 pub mod spider;
 
 use std::fmt;
 
+pub use mind::{MindConfig, MindEngine, NaryInd};
 pub use spider::{IndConfig, SpiderEngine};
 
 /// Reference to a single column inside a multi-table dataset.

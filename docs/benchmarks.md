@@ -88,3 +88,69 @@
 
 **Почему `Spider` / `HyUCC` / `Apriori` на больших CSV пока едят `2×–2.8×` больше памяти?**  
 Потому что наш текущий `src/io/csv.rs` не потоковый: он сначала грузит все сырые строки в `Vec<String>`, потом парсит их в `Vec<Vec<String>>`, и только потом интернит значения в `u32` (до 3 копий в пике). Для FD-движков Rust всё равно выигрывает в **2.3×–3.1×**, а вот потоковый CSV-ридер — отличная будущая идея для вайб-вечера!
+
+
+---
+
+## Волна 2: 7 новых алгоритмов (CLI vs `baseline_runner_v4`, **54 / 54 PASS**)
+
+Все 7 новых движков (`depminer`, `fastfds`, `fun`, `hyfd`, `mind`, `cfd_miner`, `order`) проверены напрямую против немодифицированной сборки `desbordante-core` (коммит `1de0bf3`, `-O3 -march=native`, `SPDLOG_LEVEL_OFF`, медиана 3 прогонов, `TOTAL_MS = LOAD_MS + EXEC_MS`).
+
+| Алгоритм | Датасет | Результатов | Rust total (ms) | C++ total (ms) | Speedup (total) | Паритет |
+|---|---|---:|---:|---:|---:|---|
+| `depminer` | TestFD | 13 | **0.07** | 0.20 | **2.68×** | OK |
+| `depminer` | WDC_satellites | 35 | **0.94** | 2.45 | **2.61×** | OK |
+| `depminer` | CIPublicHighway700 | 27 | **2.68** | 23.90 | **8.93×** | OK |
+| `depminer` | synth: bench_10c_4k | 53 | **206.61** | 727.71 | **3.52×** | OK |
+| `depminer` | synth: bench_12c_4k | 35 | **507.91** | 2353.89 | **4.63×** | OK |
+| `depminer` | synth: bench_8c_12k | 4 | **709.84** | 2635.46 | **3.71×** | OK |
+| `depminer` | synth: fd_8c_2k | 10 | **34.51** | 142.39 | **4.13×** | OK |
+| `fastfds` | TestFD | 13 | **0.04** | 0.07 | **1.67×** | OK |
+| `fastfds` | WDC_satellites | 35 | **0.56** | 2.08 | **3.71×** | OK |
+| `fastfds` | CIPublicHighway700 | 27 | **12.54** | 23.76 | **1.89×** | OK |
+| `fastfds` | synth: bench_10c_4k | 53 | **269.21** | 706.15 | **2.62×** | OK |
+| `fastfds` | synth: bench_12c_4k | 35 | **957.81** | 2013.91 | **2.10×** | OK |
+| `fastfds` | synth: bench_8c_12k | 4 | **773.29** | 2625.13 | **3.39×** | OK |
+| `fastfds` | synth: fd_8c_2k | 10 | **48.93** | 143.22 | **2.93×** | OK |
+| `fun` | TestFD | 13 | **0.05** | 0.21 | **3.83×** | OK |
+| `fun` | WDC_satellites | 35 | **0.55** | 0.95 | **1.74×** | OK |
+| `fun` | synth: bench_10c_4k | 53 | **21.71** | 444.69 | **20.48×** | OK |
+| `fun` | synth: bench_8c_12k | 4 | **21.13** | 268.40 | **12.70×** | OK |
+| `fun` | synth: fd_8c_2k | 10 | **4.08** | 45.94 | **11.25×** | OK |
+| `hyfd` | TestFD | 13 | **0.05** | 0.05 | **1.02×** | OK |
+| `hyfd` | WDC_satellites | 35 | **0.62** | 1.23 | **1.97×** | OK |
+| `hyfd` | CIPublicHighway700 | 27 | **2.20** | 2.47 | **1.12×** | OK |
+| `hyfd` | TestWide (>64 cols) | 8 | **0.02** | 0.02 | **1.29×** | OK |
+| `hyfd` | CI_PublicHighway_18col_10K_13 | 26 | 2.88 | **2.34** | **0.81×** | OK |
+| `hyfd` | synth: bench_10c_4k | 53 | **15.88** | 25.21 | **1.59×** | OK |
+| `hyfd` | synth: bench_12c_4k | 35 | **21.09** | 38.22 | **1.81×** | OK |
+| `hyfd` | synth: bench_8c_12k | 4 | **14.26** | 18.38 | **1.29×** | OK |
+| `hyfd` | synth: fd_10c_10k | 11 | **20.95** | 36.89 | **1.76×** | OK |
+| `hyfd` | synth: fd_12c_20k | 81 | **149.42** | 338.38 | **2.26×** | OK |
+| `hyfd` | synth: fd_8c_2k | 10 | **4.56** | 6.47 | **1.42×** | OK |
+| `mind` | Test-3ary-inds | 1 | **0.02** | 0.06 | **2.54×** | OK |
+| `mind` | Test-3ary-inds (a≤2) | 1 | **0.02** | 0.06 | **2.52×** | OK |
+| `mind` | INDTestNulls (eq) | 11 | **0.05** | 0.24 | **4.63×** | OK |
+| `mind` | INDTestNulls (neq) | 7 | **0.04** | 0.10 | **2.65×** | OK |
+| `mind` | TestFD (a≤2) | 5 | **0.04** | 0.12 | **2.83×** | OK |
+| `mind` | synth: ind_2t (a≤2) | 10 | **58.58** | 190.57 | **3.25×** | OK |
+| `mind` | synth: ind_2t (all) | 10 | **57.96** | 192.08 | **3.31×** | OK |
+| `mind` | Planets | 1 | **0.02** | 0.07 | **2.71×** | OK |
+| `cfd_miner` | tennis (s=4, l=3) | 3 | **0.08** | 0.14 | **1.87×** | OK |
+| `cfd_miner` | tennis (s=2, l=1) | 2 | **0.06** | 0.07 | **1.14×** | OK |
+| `cfd_miner` | mushroom50 (s=10, l=3) | 2 | **0.09** | 0.10 | **1.07×** | OK |
+| `cfd_miner` | mushroom50 (s=5, l=2) | 5 | **0.12** | 0.18 | **1.45×** | OK |
+| `cfd_miner` | TestFD (s=2, l=3) | 44 | **0.09** | 0.10 | **1.03×** | OK |
+| `cfd_miner` | TestFD (s=4, l=3) | 1 | 0.04 | **0.04** | **0.98×** | OK |
+| `cfd_miner` | CIPublicHighway700 (s=100, l=2) | 34 | 2.25 | **2.07** | **0.92×** | OK |
+| `order` | OD_norm6 | 55 | **0.66** | 1.22 | **1.85×** | OK |
+| `order` | OD_norm | 3 | **0.04** | 0.08 | **1.98×** | OK |
+| `order` | small_2x3 | 6 | **0.02** | 0.05 | **2.04×** | OK |
+| `order` | small_3x3 | 2 | **0.03** | 0.05 | **1.74×** | OK |
+| `order` | WDC_satellites | 0 | **0.47** | 1.84 | **3.90×** | OK |
+| `order` | TestFD | 3 | **0.04** | 0.13 | **3.10×** | OK |
+| `order` | SimpleTypes | 0 | **0.09** | 0.31 | **3.53×** | OK |
+| `order` | TestBool | 0 | **0.01** | 0.03 | **2.23×** | OK |
+| `order` | MixedWithNulls | 0 | **0.01** | 0.04 | **2.53×** | OK |
+
+> **Итог по волне 2:** **54 / 54 PASS, 0 FAIL.** В **51 из 54** сценариев Rust быстрее C++20 `TOTAL_MS` (честные исключения: `hyfd:CI_18col_10K` `0.81×`, `cfd_miner:CIPublicHighway700` `0.92×`, `cfd_miner:TestFD(4,3)` `0.98×`).

@@ -290,3 +290,192 @@ impl PyAprioriResult {
         )
     }
 }
+
+/// Multi-attribute (n-ary) Inclusion Dependency (`lhs ⊆ rhs`) discovered by MIND.
+#[pyclass(name = "NaryInd", frozen)]
+#[derive(Clone, Debug)]
+pub struct PyNaryInd {
+    #[pyo3(get)]
+    pub lhs_tables: Vec<usize>,
+    #[pyo3(get)]
+    pub lhs_columns: Vec<usize>,
+    #[pyo3(get)]
+    pub rhs_tables: Vec<usize>,
+    #[pyo3(get)]
+    pub rhs_columns: Vec<usize>,
+    #[pyo3(get)]
+    pub lhs_names: Vec<String>,
+    #[pyo3(get)]
+    pub rhs_names: Vec<String>,
+    #[pyo3(get)]
+    pub text: String,
+}
+
+impl PyNaryInd {
+    pub fn from_nary(ind: &NaryInd, table_names: &[String], col_names: &[Vec<String>]) -> Self {
+        let lhs_tables = ind.lhs.iter().map(|c| c.table_id).collect();
+        let lhs_columns = ind.lhs.iter().map(|c| c.column_id).collect();
+        let rhs_tables = ind.rhs.iter().map(|c| c.table_id).collect();
+        let rhs_columns = ind.rhs.iter().map(|c| c.column_id).collect();
+        let lhs_names = ind
+            .lhs
+            .iter()
+            .map(|c| {
+                format!(
+                    "{}.{}",
+                    table_names[c.table_id], col_names[c.table_id][c.column_id]
+                )
+            })
+            .collect();
+        let rhs_names = ind
+            .rhs
+            .iter()
+            .map(|c| {
+                format!(
+                    "{}.{}",
+                    table_names[c.table_id], col_names[c.table_id][c.column_id]
+                )
+            })
+            .collect();
+        Self {
+            lhs_tables,
+            lhs_columns,
+            rhs_tables,
+            rhs_columns,
+            lhs_names,
+            rhs_names,
+            text: ind.to_string(),
+        }
+    }
+}
+
+#[pymethods]
+impl PyNaryInd {
+    fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("lhs_tables", &self.lhs_tables)?;
+        d.set_item("lhs_columns", &self.lhs_columns)?;
+        d.set_item("rhs_tables", &self.rhs_tables)?;
+        d.set_item("rhs_columns", &self.rhs_columns)?;
+        d.set_item("lhs_names", &self.lhs_names)?;
+        d.set_item("rhs_names", &self.rhs_names)?;
+        d.set_item("text", &self.text)?;
+        Ok(d)
+    }
+
+    fn __str__(&self) -> String {
+        self.text.clone()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("NaryInd({:?})", self.text)
+    }
+}
+
+/// Conditional Functional Dependency (CFD) discovered by CFDMiner.
+#[pyclass(name = "Cfd", frozen)]
+#[derive(Clone, Debug)]
+pub struct PyCfd {
+    #[pyo3(get)]
+    pub lhs_columns: Vec<usize>,
+    #[pyo3(get)]
+    pub lhs_patterns: Vec<Option<String>>,
+    #[pyo3(get)]
+    pub rhs_column: usize,
+    #[pyo3(get)]
+    pub rhs_pattern: Option<String>,
+    #[pyo3(get)]
+    pub support: usize,
+    #[pyo3(get)]
+    pub confidence: f64,
+    #[pyo3(get)]
+    pub text: String,
+}
+
+impl PyCfd {
+    pub fn from_cfd(cfd: &Cfd) -> Self {
+        Self {
+            lhs_columns: cfd.lhs_columns.clone(),
+            lhs_patterns: cfd.lhs_patterns.clone(),
+            rhs_column: cfd.rhs_column,
+            rhs_pattern: cfd.rhs_pattern.clone(),
+            support: cfd.support,
+            confidence: cfd.confidence,
+            text: cfd.to_string(),
+        }
+    }
+}
+
+#[pymethods]
+impl PyCfd {
+    fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("lhs_columns", &self.lhs_columns)?;
+        d.set_item("lhs_patterns", &self.lhs_patterns)?;
+        d.set_item("rhs_column", self.rhs_column)?;
+        d.set_item("rhs_pattern", &self.rhs_pattern)?;
+        d.set_item("support", self.support)?;
+        d.set_item("confidence", self.confidence)?;
+        d.set_item("text", &self.text)?;
+        Ok(d)
+    }
+
+    fn __str__(&self) -> String {
+        self.text.clone()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Cfd({:?}, support={})", self.text, self.support)
+    }
+}
+
+/// Order Dependency (`[lhs...] ~> [rhs...]`) discovered by ORDER.
+#[pyclass(name = "OrderDependency", frozen)]
+#[derive(Clone, Debug)]
+pub struct PyOrderDependency {
+    #[pyo3(get)]
+    pub lhs: Vec<usize>,
+    #[pyo3(get)]
+    pub rhs: Vec<usize>,
+    #[pyo3(get)]
+    pub lhs_names: Vec<String>,
+    #[pyo3(get)]
+    pub rhs_names: Vec<String>,
+    #[pyo3(get)]
+    pub text: String,
+}
+
+impl PyOrderDependency {
+    pub fn from_od(od: &OrderDependency, col_names: &[String]) -> Self {
+        let lhs_names = od.lhs.iter().map(|&i| col_names[i].clone()).collect();
+        let rhs_names = od.rhs.iter().map(|&i| col_names[i].clone()).collect();
+        Self {
+            lhs: od.lhs.clone(),
+            rhs: od.rhs.clone(),
+            lhs_names,
+            rhs_names,
+            text: od.to_string(),
+        }
+    }
+}
+
+#[pymethods]
+impl PyOrderDependency {
+    fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("lhs", &self.lhs)?;
+        d.set_item("rhs", &self.rhs)?;
+        d.set_item("lhs_names", &self.lhs_names)?;
+        d.set_item("rhs_names", &self.rhs_names)?;
+        d.set_item("text", &self.text)?;
+        Ok(d)
+    }
+
+    fn __str__(&self) -> String {
+        self.text.clone()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("OrderDependency(lhs={:?}, rhs={:?})", self.lhs, self.rhs)
+    }
+}
